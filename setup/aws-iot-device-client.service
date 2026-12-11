@@ -9,7 +9,8 @@ After=binsentry-watchdog.service
 
 [Service]
 Environment="CONF_PATH=/etc/.aws-iot-device-client/aws-iot-device-client.conf"
-ExecStart=/sbin/aws-iot-device-client --config-file $CONF_PATH
+# SDK logs go to stdout (the journal) at INFO to help diagnose connection issues.
+ExecStart=/sbin/aws-iot-device-client --config-file $CONF_PATH --enable-sdk-logging --sdk-log-level INFO --sdk-log-file stdout
 Restart=always
 RestartSec=3
 
