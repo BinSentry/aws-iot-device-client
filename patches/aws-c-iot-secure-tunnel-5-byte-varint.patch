@@ -1,0 +1,50 @@
+diff --git a/crt/aws-c-iot/source/serializer.c b/crt/aws-c-iot/source/serializer.c
+index 15bcfba..0a835c0 100644
+--- a/crt/aws-c-iot/source/serializer.c
++++ b/crt/aws-c-iot/source/serializer.c
+@@ -92,8 +92,16 @@ static int s_iot_st_encode_stream_id(int32_t data, struct aws_byte_buf *buffer)
+     return s_iot_st_encode_varint(AWS_SECURE_TUNNEL_FN_STREAM_ID, AWS_SECURE_TUNNEL_PBWT_VARINT, data, buffer);
+ }
+ 
++/*
++ * BinSentry patch: connection_id is a uint32 in the protocol. Going through the int32 encoder turned ids above
++ * INT32_MAX into 10-byte negative varints that decode to the wrong value.
++ */
+ static int s_iot_st_encode_connection_id(uint32_t data, struct aws_byte_buf *buffer) {
+-    return s_iot_st_encode_varint(AWS_SECURE_TUNNEL_FN_CONNECTION_ID, AWS_SECURE_TUNNEL_PBWT_VARINT, data, buffer);
++    const uint8_t field_and_wire_type =
++        (AWS_SECURE_TUNNEL_FN_CONNECTION_ID << AWS_IOT_ST_FIELD_NUMBER_SHIFT) + AWS_SECURE_TUNNEL_PBWT_VARINT;
++    AWS_RETURN_ERROR_IF2(
++        aws_byte_buf_append_byte_dynamic_secure(buffer, field_and_wire_type) == AWS_OP_SUCCESS, AWS_OP_ERR);
++    return s_iot_st_encode_varint_uint32_t(buffer, data);
+ }
+ 
+ static int s_iot_st_encode_ignorable(int32_t data, struct aws_byte_buf *buffer) {
+@@ -119,8 +127,14 @@ static int s_iot_st_encode_service_ids(const struct aws_byte_cursor *service_id,
+         AWS_SECURE_TUNNEL_FN_AVAILABLE_SERVICE_IDS, AWS_SECURE_TUNNEL_PBWT_LENGTH_DELIMITED, service_id, buffer);
+ }
+ 
++/*
++ * BinSentry patch: the service now assigns stream ids above 2^28 (e.g. 1921446846), which need a 5-byte varint.
++ * Rejecting them made every outbound DATA message fail with AWS_ERROR_INVALID_ARGUMENT, so the tunnel connected
++ * but SSH never got a reply. The encoders already emit up to 5 bytes for any uint32_t; only this size estimate
++ * (used as the buffer's initial capacity) was capped.
++ */
+ static int s_iot_st_get_varint_size(size_t value, size_t *encode_size) {
+-    if (value > AWS_IOT_ST_MAXIMUM_VARINT) {
++    if (value > UINT32_MAX) {
+         return aws_raise_error(AWS_ERROR_INVALID_ARGUMENT);
+     }
+ 
+@@ -130,8 +144,10 @@ static int s_iot_st_get_varint_size(size_t value, size_t *encode_size) {
+         *encode_size = 2;
+     } else if (value < AWS_IOT_ST_MAXIMUM_3_BYTE_VARINT_VALUE) {
+         *encode_size = 3;
+-    } else {
++    } else if (value <= AWS_IOT_ST_MAXIMUM_VARINT) {
+         *encode_size = 4;
++    } else {
++        *encode_size = 5;
+     }
+ 
+     return AWS_OP_SUCCESS;
