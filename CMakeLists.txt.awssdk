@@ -8,6 +8,10 @@ ExternalProject_Add(aws-iot-device-sdk-cpp-v2
         GIT_TAG                 74c8b683ebe5b1cbf484f6acaa281f56aaa63948
         SOURCE_DIR              "${CMAKE_BINARY_DIR}/aws-iot-device-sdk-cpp-v2-src"
         BINARY_DIR              "${CMAKE_BINARY_DIR}/aws-iot-device-sdk-cpp-v2-build"
+        # The update step would fight the patch below; GIT_TAG is a fixed commit, so there is nothing to update.
+        UPDATE_COMMAND          ""
+        # Idempotent: skip if already applied, so re-running the patch step on an existing checkout does not fail.
+        PATCH_COMMAND           sh -c "git apply --reverse --check '${CMAKE_SOURCE_DIR}/patches/aws-c-iot-secure-tunnel-5-byte-varint.patch' 2>/dev/null || git apply '${CMAKE_SOURCE_DIR}/patches/aws-c-iot-secure-tunnel-5-byte-varint.patch'"
         CONFIGURE_COMMAND       ""
         BUILD_COMMAND           ""
         INSTALL_COMMAND         ""

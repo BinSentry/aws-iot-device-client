@@ -12,6 +12,7 @@
 
 #include <aws/crt/Api.h>
 #include <aws/crt/io/Pkcs11.h>
+#include <cstdio>
 #include <sys/stat.h>
 
 using namespace std;
@@ -131,6 +132,20 @@ bool SharedCrtResourceManager::locateCredentials(const PlainConfig &config) cons
 
 bool SharedCrtResourceManager::setupLogging(const PlainConfig &config) const
 {
+    // "stdout" sends SDK logs to the journal under systemd, which caps and rotates them; a log file on
+    // persistent storage would grow without bound.
+    if (config.logConfig.sdkLogFile == PlainConfig::LogConfig::LOG_TYPE_STDOUT)
+    {
+        // The SDK's FILE* writer never flushes and stdout to a pipe is block buffered, so lines would only
+        // reach the journal in large batches (or never, on a crash). Flush first: the device client has already
+        // written to stdout, and setvbuf is only portable on a stream with nothing pending.
+        fflush(stdout);
+        setvbuf(stdout, nullptr, _IOLBF, 0);
+        apiHandle->InitializeLogging(config.logConfig.sdkLogLevel, stdout);
+        LOG_INFO(TAG, "SDK logging is enabled. SDK logs are written to stdout.");
+        return true;
+    }
+
     // Absolute path to the sdk log file.
     std::string logFilePath{DEFAULT_SDK_LOG_FILE};
     if (!config.logConfig.sdkLogFile.empty())

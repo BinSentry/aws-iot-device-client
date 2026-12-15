@@ -22,7 +22,8 @@ is unable to log to either the specified or default location.
 The AWS IoT Device Client also provides the ability to enable native SDK logging from the AWS Common Runtime (CRT). By
 default, enabling this functionality will log TRACE level logs and above to `/var/log/aws-iot-device-client/sdk.log`
 but these defaults can be overridden as show below. If no configuration options are passed, SDK logging is disabled
-by default.
+by default. Setting the SDK log file to `stdout` writes SDK logs to standard output instead (the journal, under
+systemd).
 
 ### Logging Configuration Options
 
